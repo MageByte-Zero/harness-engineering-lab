@@ -77,14 +77,15 @@ def _serve(directory, root, port, cut):
 
 
 @contextmanager
-def _server(directory, root, cut):
+def _server(directory, root, cut, *, source=None):
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
     with (directory / f'{cut}.log').open('a') as log, httpx.Client(
             base_url=f'http://127.0.0.1:{port}', trust_env=False, timeout=15) as client:
+        env = None if source is None else {**os.environ, 'PYTHONPATH': str(source)}
         child = subprocess.Popen([sys.executable, '-m', 'tests.repo_agent.test_recovery',
-                                  str(directory), str(root), str(port), cut], stdout=log, stderr=log)
+                                  str(directory), str(root), str(port), cut], stdout=log, stderr=log, env=env)
         try:
             def ready():
                 if child.poll() is not None:

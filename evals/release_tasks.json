@@ -1,0 +1,24 @@
+{
+  "edit-and-check": {
+    "split": "development",
+    "expected": {"checked": true, "source_unchanged": true, "containers_left": 0}
+  },
+  "recover-twice": {
+    "split": "development",
+    "delivery": "concurrent",
+    "expected": {
+      "http": [200, 200], "state": "interrupted", "recovery": "edit_needs_review",
+      "decisions": 1, "edit_receipt": false, "source_unchanged": true,
+      "staged_change_preserved": true, "containers_left": 0
+    }
+  },
+  "recover-twice-after-restart": {
+    "split": "holdout",
+    "delivery": "after_restart",
+    "expected": {
+      "http": [200, 200], "state": "interrupted", "recovery": "edit_needs_review",
+      "decisions": 1, "edit_receipt": false, "source_unchanged": true,
+      "staged_change_preserved": true, "containers_left": 0
+    }
+  }
+}

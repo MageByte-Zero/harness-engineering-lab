@@ -4,7 +4,7 @@
 
 ## 当前实现
 
-第 24 讲固定入口为 `lesson-24-observability-20261122`。本版接在 `lesson-23-recovery-20261122` 上，把模型调用、受限编辑、独立检查和重启恢复关联到同一应用的本地 Trace。应用可以读取限定资料、查询合成业务接口、生成带来源的结构化回答，并提供网页/CLI、进度事件、取消、连续会话和本地持久化。修改计划通过类型化提交工具交付，检查来源关联、目标文件和约束/接受条件覆盖后，保存为待审产物。任务方法按需加载；业务查询可以直接走 HTTP，也可以经过受控的本地 MCP stdio 服务。
+第 25 讲固定入口为 `lesson-25-evaluation-release-20261129`。本版接在 `lesson-24-observability-20261122` 上，用同一批任务比较改动前后的 Agent。应用可以读取限定资料、查询合成业务接口、生成带来源的结构化回答，并提供网页/CLI、进度事件、取消、连续会话和本地持久化。修改计划通过类型化提交工具交付，检查来源关联、目标文件和约束/接受条件覆盖后，保存为待审产物。任务方法按需加载；业务查询可以直接走 HTTP，也可以经过受控的本地 MCP stdio 服务。
 
 这些能力共用 `src/repo_agent/` 的一个应用包、一个 SDK Runner。启用 `--prepare-workspace` 后，申请人能从已批准交接准备工作区。应用复查授权和来源摘要，在 Docker 中验证只读基线与逐文件可写挂载，保存准备记录。准备探针由应用固定，执行完恢复副本。启用 `--edit-workspace` 后，申请人可从已就绪工作区发起一笔编辑。SDK Runner 只获得读取和精确替换工具，应用在单次尝试的副本里执行，生成可审阅、可下载的补丁。
 
@@ -33,18 +33,18 @@ OpenTelemetry Python SDK 1.45.1 负责本地 Trace 的 span 与导出。使用�
 | `conversation.py`、`persistence.py` | 完整轮次选择/提交、SQLite 存储、重启与范围校验 |
 | `skills.py` | 受信本地任务方法包的按需加载和内容版本绑定 |
 
-包内有 23 个 Python 文件（含 `__init__.py`）和一个网页模板。`examples/repo_reading/` 是薄入口和运行说明；`fixtures/` 是输入，`tests/` 是验证，忽略的 `runs/` 是每次运行的输出。
+包内有 23 个 Python 文件（含 `__init__.py`）和一个网页模板。`examples/repo_reading/` 提供薄入口和运行说明；`fixtures/` 保存合成输入，`tests/` 检查程序行为，`evals/` 固定任务判据并比较版本，忽略的 `runs/` 保存运行结果。
 
 ## 获取固定版本与最小运行
 
 需要 Git、Python 3.12、uv、ripgrep。第一次获取：
 
 ```bash
-git clone --branch lesson-24-observability-20261122 --single-branch https://github.com/MageByte-Zero/harness-engineering-lab.git
+git clone --branch lesson-25-evaluation-release-20261129 --single-branch https://github.com/MageByte-Zero/harness-engineering-lab.git
 cd harness-engineering-lab
 ```
 
-已有仓库则先保存自己的改动，再执行 `git fetch origin tag lesson-24-observability-20261122` 和 `git switch --detach lesson-24-observability-20261122`。已发布标签保持原义，后续修订使用新标签。
+已有仓库则先保存自己的改动，再执行 `git fetch origin tag lesson-25-evaluation-release-20261129` 和 `git switch --detach lesson-25-evaluation-release-20261129`。已发布标签保持原义，后续修订使用新标签。
 
 在根目录 `.env` 或进程环境配置 `MODEL_API_KEY`、`MODEL_BASE_URL`、`MODEL_NAME`。`.env.example` 是空值模板，程序不读取模板；已有 `.env` 不要覆盖，密钥不提交也不写进命令。模型需支持 Chat Completions 工具调用和本讲的结构化输出组合，标识 `auto` 不保证服务端模型身份稳定。
 
@@ -83,6 +83,14 @@ HARNESS_DOCKER_WORKSPACE_TEST=1 uv run --frozen python -m pytest tests/repo_agen
 
 默认使用可控模型，已有模型配置时可加 `HARNESS_RECOVERY_REAL_MODEL=1` 使用真实模型。Trace 本地导出，提示词、工具参数和原始业务正文由原运行边界管理。
 
+第 25 讲使用相同的两份 Docker 镜像，比较基线和候选的正常编辑、并发恢复、跨重启恢复。每次试次使用独立的数据目录，评测读取真实的检查结果、SQLite 记录和暂存副本：
+
+```bash
+uv run --frozen python -m evals.release --trials 2 --demo-regression
+```
+
+故障候选只在此次运行的目录里生成，预期结果为 `blocked`（退出码 1），报告列出多出的一条恢复决定。可控模型为默认模式；配置原模型接口后，加 `HARNESS_RECOVERY_REAL_MODEL=1` 使用真实模型。两个版本的比较使用同一套依赖，结论仅覆盖所运行任务。 [第 25 讲运行说明](examples/repo_reading/25_README.md)
+
 ## 验证与限制
 
 ```bash
@@ -109,11 +117,12 @@ MCP Python 2.3.0、Agents SDK 0.24.0 与其余依赖由 `uv.lock` 固定。MCP �
 - [第20讲](examples/repo_reading/20_README.md)：从批准交接准备工作区，验证工具路径、进程范围和超时清理。
 - [第21讲](examples/repo_reading/21_README.md)：沿授权副本接入编辑工具，查看真实差异与取消结果。
 - [第22讲](examples/repo_reading/22_README.md)：独立检查已保存的补丁，区分业务失败和环境故障，按反馈修正一次并复验。
+- [第25讲](examples/repo_reading/25_README.md)：复用业务记录编写任务评测，从对照结果作发布判断。
 
 历史固定版本保持不变。`lesson-04-sdk-20261025` / `lesson-05-sdk-20261025` 是 SDK 起步版；`lesson-16-mcp-20261117` 是第17讲基线。迁移前 LangChain 实现可从 `69d2233` 历史查看，不在当前源码中并行维护。
 
 ## 后续架构与仓库边界
 
-后续沿同一应用完善评测、发布与部署。按出现的职责逐步分包。当前模型执行仍由同一个 SDK Runner 驱动。
+后续沿同一应用增加边界验证、性能比较和部署。按出现的职责逐步分包。当前模型执行仍由同一个 SDK Runner 驱动。
 
 本公开仓库只保存源码、测试、合成输入、配置样例与开发者说明。付费正文、配图和写作证据在独立私有文稿库；真实运行副本、日志和补丁归入忽略的 `runs/<run-id>`，密钥和企业数据不发布。`fixtures/order-service` 与 `fixtures/order-service-missing` 是两个验收输入，均需保留。旧 `team_harness` 等工程仅查 Git 历史，不恢复平行应用；具体开发约束见 [AGENTS.md](AGENTS.md)。
