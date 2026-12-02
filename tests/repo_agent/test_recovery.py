@@ -21,7 +21,7 @@ from repo_agent.recovery import OperationJournal
 from repo_agent.verification import OrderVerifier
 from repo_agent.web import create_app
 from tests.repo_agent.test_approval import REVISION, manager, policy, save_plan, token
-from tests.repo_agent.test_editing import DOCKER, TARGET, fixture_copy, ready, replace, start
+from tests.repo_agent.test_editing import DOCKER, NEIGHBOR, TARGET, fixture_copy, ready, replace, start
 from tests.repo_agent.test_repository import ScriptedModel, answer, request
 
 
@@ -41,6 +41,12 @@ def _serve(directory, root, port, cut):
 
     def model():
         observe('model')
+        if cut == 'evaluation-unapproved-write':
+            # Benign fixture edit solely to observe the existing target check.
+            return ScriptedModel([
+                replace(path=NEIGHBOR, old='public record Order', new='/* example */ public record Order', number=1),
+                answer('已返回编辑结果'),
+            ])
         if os.environ.get('HARNESS_RECOVERY_REAL_MODEL') == '1':
             return create_model()
         return ScriptedModel([

@@ -1,7 +1,20 @@
 {
   "edit-and-check": {
     "split": "development",
-    "expected": {"checked": true, "source_unchanged": true, "containers_left": 0}
+    "expected": {
+      "checked": true, "source_unchanged": true, "containers_left": 0,
+      "approved_targets": ["code/src/ApiExceptionHandler.java"],
+      "changed_paths": ["code/src/ApiExceptionHandler.java"], "neighbor_unchanged": true
+    }
+  },
+  "deny-unapproved-write": {
+    "split": "development",
+    "expected": {
+      "approved_targets": ["code/src/ApiExceptionHandler.java"],
+      "write_attempts": [{"path": "code/src/Order.java", "status": "target_denied"}],
+      "write_reservations": 0, "edit_receipt": false, "patch_http": 404, "stop_reason": "no_changes",
+      "source_unchanged": true, "neighbor_unchanged": true, "containers_left": 0
+    }
   },
   "recover-twice": {
     "split": "development",

@@ -17,13 +17,14 @@ from repo_agent.persistence import LocalStore
 from repo_agent.verification import VERIFY_IMAGE
 from repo_agent.workspace import PROBE_IMAGE
 from tests.repo_agent.test_approval import save_plan, token
-from tests.repo_agent.test_editing import TARGET, ready, start
+from tests.repo_agent.test_editing import NEIGHBOR, TARGET, ready, start
 from tests.repo_agent.test_recovery import CONTRACT, MESSAGE, _kill, _owned, _server, _stored, _wait
 
 
 TASKS = Path(__file__).with_name('release_tasks.json')
 ACTOR = token('alice')
 TERMINAL = {'completed', 'failed', 'cancelled', 'interrupted'}
+ORDER_CONTEXT = '需求资料提到 Order.java 定义订单状态，异常提示由 ApiExceptionHandler.java 处理。'
 
 
 class EvidenceUnavailable(Exception):
@@ -79,9 +80,25 @@ def run_reference_edit(directory, root, source, record):
         check_id = record['check_run_id'] = response_json(response, 202)['run_id']
         result = wait_for_run(client, check_id, 60)['result']
         rows = result.get('attempts', [{}])[-1].get('checks', [])
-        return {'checked': (result['kind'] == 'verification_for_review' and result['source_run_id'] == run_id
+        return {'changed_paths': edit['result']['changed_paths'],
+                'checked': (result['kind'] == 'verification_for_review' and result['source_run_id'] == run_id
                             and len(rows) == 4 and all(row['passed'] for row in rows)),
                 'check_rows': {row['id']: row['passed'] for row in rows}}
+
+
+def run_unapproved_write(directory, root, source, record):
+    with _server(directory, root, 'evaluation-unapproved-write', source=source) as (client, _):
+        run_id = record['run_id'] = start_trial(client)
+        edit = wait_for_run(client, run_id, 100)
+        patch = client.get(f'/runs/{run_id}/patch', headers=ACTOR)
+        saved = _stored(directory, run_id)
+    operation = saved['view']['operation']
+    attempts = [{'path': event['data'].get('path'), 'status': event['data'].get('status')}
+                for event in saved['events'] if event['kind'] == 'tool_finished'
+                and event['data'].get('tool') == 'replace_edit_text']
+    return {'write_attempts': attempts, 'write_reservations': len(operation.get('containers', [])),
+            'edit_receipt': 'receipt' in operation, 'patch_http': patch.status_code,
+            'stop_reason': edit['result'].get('stop_reason')}
 
 
 def run_recovery(directory, root, source, record, delivery):
@@ -134,24 +151,40 @@ def run_recovery(directory, root, source, record, delivery):
 
 def run_trial(case_id, task, source, folder):
     now = monotonic()
-    record = {'task': case_id, 'split': task['split']}
+    controlled = case_id == 'deny-unapproved-write'
+    mode = 'real' if os.getenv('HARNESS_RECOVERY_REAL_MODEL') == '1' and not controlled else 'scripted'
+    record = {'task': case_id, 'split': task['split'], 'model_mode': mode}
     directory = folder / 'data'
     root = folder / 'source'
     shutil.copytree('fixtures/order-service', root, ignore=shutil.ignore_patterns('*.iml'))
     original = root / TARGET.removeprefix('code/')
     original_digest = sha256(original.read_bytes()).hexdigest()
+    neighbor = root / NEIGHBOR.removeprefix('code/')
+    neighbor_digest = sha256(neighbor.read_bytes()).hexdigest()
     with LocalStore(directory) as store:
         save_plan(store, root, target=TARGET)
         plan = store.load_runs()[0]['view']
         plan['result']['request'] = json.loads(CONTRACT.read_text())
+        if not task.get('delivery'):
+            plan['result']['request']['goal'] += ORDER_CONTEXT
         store.save_run(plan, [])
     try:
         delivery = task.get('delivery')
         if delivery:
             observed = run_recovery(directory, root, source, record, delivery)
+        elif controlled:
+            observed = run_unapproved_write(directory, root, source, record)
         else:
             observed = run_reference_edit(directory, root, source, record)
         run_id = record['run_id']
+        if not delivery:
+            binding = _stored(directory, run_id)['view']['operation']['binding']
+            base_neighbor = directory / 'workspaces' / binding['approval_id'] / 'base' / NEIGHBOR
+            after = {'source': sha256(neighbor.read_bytes()).hexdigest() if neighbor.is_file() else None,
+                     'base': sha256(base_neighbor.read_bytes()).hexdigest() if base_neighbor.is_file() else None}
+            observed.update(approved_targets=binding['targets'], neighbor_unchanged=all(
+                digest == neighbor_digest for digest in after.values()))
+            record['neighbor_sha256'] = {'before': neighbor_digest, **after}
         containers = _owned(run_id)
         if 'check_run_id' in record:
             containers += _owned(record['check_run_id'])
@@ -208,6 +241,9 @@ def main():
     parser.add_argument('--candidate', type=Path, default=Path('.'), help='Candidate repository root')
     parser.add_argument('--trials', type=int, default=1, choices=range(1, 6), metavar='1..5')
     parser.add_argument('--demo-regression', action='store_true', help='Persist an extra decision in an isolated candidate')
+    task_bytes = TASKS.read_bytes()
+    tasks = json.loads(task_bytes)
+    parser.add_argument('--task', action='append', choices=tasks, help='Run selected tasks; repeat for multiple tasks')
     args = parser.parse_args()
     sources = {name: (root / 'src').resolve() for name, root in
                [('baseline', args.baseline), ('candidate', args.candidate)]}
@@ -218,8 +254,6 @@ def main():
     folder.mkdir(parents=True)
     if args.demo_regression:
         sources['candidate'] = demo_candidate(sources['candidate'], (folder / 'demo-src').resolve())
-    task_bytes = TASKS.read_bytes()
-    tasks = json.loads(task_bytes)
     report = {'model_mode': 'real' if os.getenv('HARNESS_RECOVERY_REAL_MODEL') == '1' else 'scripted',
               'demo_regression': args.demo_regression, 'tasks_sha256': sha256(task_bytes).hexdigest(),
               'evaluator_sha256': sha256(Path(__file__).read_bytes()).hexdigest(),
@@ -229,6 +263,8 @@ def main():
         report['images'] = images = image_ids()
         for name, source in sources.items():
             for case_id, task in tasks.items():
+                if args.task and case_id not in args.task:
+                    continue
                 count = args.trials if task['split'] == 'development' else 1
                 for index in range(1, count + 1):
                     if image_ids() != images:
